@@ -1,0 +1,1906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Neha Digital Print — ID Card Studio</title>
+
+<!-- Multi-language Google Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@400;600;700&family=Roboto:wght@400;500;700&family=Montserrat:wght@400;600;700&family=Oswald:wght@500;700&family=Playfair+Display:wght@500;700&family=Merriweather:wght@400;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Serif+Devanagari:wght@400;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Baloo+2:wght@500;700&family=Mukta:wght@400;600;700&family=Hind:wght@400;600;700&display=swap" rel="stylesheet">
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Client-side Processing Libraries -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+
+<style>
+  body { font-family: 'Inter', 'Noto Sans Devanagari', sans-serif; }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: #f1f5f9; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+  #cardStage {
+    position: relative;
+    background: #ffffff;
+    box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.25);
+    user-select: none;
+    touch-action: none;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+  }
+  .el-item {
+    position: absolute;
+    cursor: move;
+    border: 1px dashed transparent;
+    line-height: 1.15;
+    padding: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow: hidden;
+  }
+  .el-item:hover { border-color: #94a3b8; }
+  .el-item.selected {
+    border: 1.5px solid #0284c7;
+    background: rgba(2, 132, 199, 0.06);
+  }
+  /* Subtle boundary indicator for Left-Lock precision */
+  .el-item.left-locked {
+    border-left: 2px solid #0ea5e9;
+  }
+  .guide-line {
+    position: absolute;
+    pointer-events: none;
+    z-index: 999;
+    display: none;
+  }
+  /* Red horizontal (Y-axis) guide line */
+  .guide-h { left: 0; right: 0; height: 1px; background: #ef4444; box-shadow: 0 0 2px rgba(239,68,68,0.6); }
+  /* Blue vertical (X-axis) guide line */
+  .guide-v { top: 0; bottom: 0; width: 1px; background: #2563eb; box-shadow: 0 0 2px rgba(37,99,235,0.6); }
+  /* Custom manual boundary lines drawn by user */
+  .custom-guide-h {
+    position: absolute; left: 0; right: 0; height: 0;
+    border-top: 1px dashed #10b981;
+    pointer-events: none; z-index: 990;
+  }
+  .custom-guide-v {
+    position: absolute; top: 0; bottom: 0; width: 0;
+    border-left: 1px dashed #f59e0b;
+    pointer-events: none; z-index: 990;
+  }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+<!-- TOP CORPORATE HEADER -->
+<header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-40">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-white text-slate-900 font-extrabold flex items-center justify-center text-sm tracking-tighter shadow-sm">
+        ND
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-bold tracking-tight leading-tight flex items-center gap-2">
+          Neha Digital Print
+          <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">ID Card Studio Pro</span>
+        </h1>
+        <p class="text-[11px] text-slate-400">Automated Bulk ID Card Pre-Press • Precision Baseline &amp; 300 DPI Duplex PDF</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <span id="modeBadge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-amber-300 border border-slate-700">
+        Client Mode (Watermarked)
+      </span>
+      <button onclick="openAdminModal()" id="adminBtn" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 hover:bg-slate-100 text-xs font-semibold transition shadow-sm cursor-pointer">
+        Admin Portal
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ADMIN PANEL BANNER (Visible only after PIN 251226 unlock) -->
+<div id="adminBanner" class="hidden bg-slate-800 text-white border-b border-slate-700">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div>
+      <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">Admin Portal Unlocked — Watermark Disabled</div>
+      <div class="text-xs text-slate-300">Paste Client Job ID or WhatsApp Link below to load the exact project &amp; export 300 DPI print-ready PDF.</div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 w-full md:w-auto">
+      <input id="adminJobInput" type="text" placeholder="Paste Job ID or ?job=... link"
+        class="flex-1 md:w-72 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs placeholder-slate-400 focus:outline-none focus:border-sky-400" />
+      <button onclick="loadJobFromAdminInput()" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-bold transition cursor-pointer">
+        Load Job
+      </button>
+      <button onclick="lockAdmin()" class="px-3 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold transition cursor-pointer">
+        Lock
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- 4-STEP NAVIGATION TABS -->
+<nav class="bg-white border-b border-slate-200 sticky top-[61px] z-30">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1 sm:gap-2 overflow-x-auto py-2">
+    <button data-tab="upload" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap bg-slate-900 text-white cursor-pointer">
+      1. Upload Data &amp; Designs
+    </button>
+    <button data-tab="editor" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 hover:bg-slate-100 cursor-pointer">
+      2. Smart Layout Editor
+    </button>
+    <button data-tab="preview" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 hover:bg-slate-100 cursor-pointer">
+      3. Preview &amp; Watermark QC
+    </button>
+    <button data-tab="print" class="tab-btn px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap text-slate-600 hover:bg-slate-100 cursor-pointer">
+      4. Print Sheet &amp; Share Link
+    </button>
+  </div>
+</nav>
+
+<!-- GLOBAL TOAST MESSAGE -->
+<div id="toast" class="hidden fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold text-white bg-slate-900 border border-slate-700"></div>
+
+<!-- MAIN WORKSPACE -->
+<main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1">
+
+  <!-- ==================== TAB 1: UPLOAD DATA & DESIGNS ==================== -->
+  <section id="panel-upload" class="tab-panel space-y-5">
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+
+      <!-- Excel Upload -->
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-1 gap-2">
+          <h2 class="text-sm font-bold text-slate-900">Excel / CSV Data Upload</h2>
+          <span class="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">DOB Auto-Fix DD/MM/YYYY</span>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">
+          Excel date serial numbers (e.g. 45678) &amp; MM/DD swaps are automatically normalized to <b>DD/MM/YYYY</b>.
+        </p>
+        <input id="excelInput" type="file" accept=".xlsx,.xls,.csv"
+          class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer border border-slate-200 rounded-lg p-1" />
+        <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+          <div id="excelStatus" class="text-xs text-slate-500">No Excel file loaded yet.</div>
+          <!-- NEW: 1-Click Magic Excel Cleaner -->
+          <button onclick="cleanExcelData()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-bold text-slate-800 transition cursor-pointer">
+            1-Click Magic Clean Excel
+          </button>
+        </div>
+        <div id="excelPreviewWrap" class="mt-3 max-h-44 overflow-auto border border-slate-200 rounded-lg hidden"></div>
+      </div>
+
+      <!-- Photo ZIP Upload -->
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-1 gap-2">
+          <h2 class="text-sm font-bold text-slate-900">Photo ZIP Folder Upload</h2>
+          <span class="text-[11px] font-medium text-sky-700 bg-sky-50 px-2 py-0.5 rounded-full">Passport Crop Ready</span>
+        </div>
+        <p class="text-xs text-slate-500 mb-3">
+          Name photos by your ID / GR / Roll column (e.g. <code>101.jpg</code>). Matching is case-insensitive &amp; ignores extensions.
+        </p>
+        <input id="zipInput" type="file" accept=".zip"
+          class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-900 file:text-white hover:file:bg-slate-800 cursor-pointer border border-slate-200 rounded-lg p-1" />
+        <div id="zipStatus" class="text-xs text-slate-500 mt-2">No ZIP file loaded yet.</div>
+        <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Photo Match Column (Excel Header)</label>
+            <select id="photoColSelect" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-slate-900">
+              <option value="">Auto-detect (ID / GR / Roll / Code)</option>
+            </select>
+          </div>
+          <!-- NEW: Smart Passport Crop Mode -->
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Photo Framing Mode</label>
+            <select id="photoFitMode" onchange="renderPreviews()" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-slate-900">
+              <option value="passport" selected>Smart Passport (Head-Safe Top Crop)</option>
+              <option value="center">Center Fill Crop</option>
+            </select>
+          </div>
+        </div>
+        <!-- NEW: Quick Photo Adjuster Button -->
+        <div class="mt-2.5 flex items-center justify-between gap-2">
+          <button onclick="openPhotoAdjustModal()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold transition cursor-pointer">
+            Quick Photo Crop / Tilt / Zoom Fix
+          </button>
+          <span class="text-[10px] text-slate-400">Fix tilted or zoomed photos individually</span>
+        </div>
+      </div>
+
+      <!-- Card Design Backgrounds -->
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-slate-900">Card Design Backgrounds (PNG / JPG)</h2>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Front Side Design</label>
+          <input id="frontBgInput" type="file" accept="image/*"
+            class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-900 hover:file:bg-slate-200 cursor-pointer border border-slate-200 rounded-lg p-1" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Back Side Design (Optional)</label>
+          <input id="backBgInput" type="file" accept="image/*"
+            class="block w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-100 file:text-slate-900 hover:file:bg-slate-200 cursor-pointer border border-slate-200 rounded-lg p-1" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Back Side Mode</label>
+          <select id="backMode" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-slate-900">
+            <option value="same">Same Back for All Cards</option>
+            <option value="variable">Multiple / Variable Back (Mirror Reverse for Duplex)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Card Size -->
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+        <h2 class="text-sm font-bold text-slate-900">Card Size (Presets &amp; Custom)</h2>
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-600 mb-1">Preset Sizes</label>
+          <select id="cardPreset" onchange="applyCardPreset()" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-slate-900">
+            <option value="54,86,mm" selected>Standard Vertical ID — 54 × 86 mm</option>
+            <option value="86,54,mm">Standard Horizontal ID — 86 × 54 mm</option>
+            <option value="55,90,mm">Event Card — 55 × 90 mm</option>
+            <option value="63,88,mm">Large Badge — 63 × 88 mm</option>
+            <option value="3.5,5,in">Event Pass — 3.5 × 5 inch</option>
+            <option value="4,6,in">Jumbo Pass — 4 × 6 inch</option>
+            <option value="custom">Custom Size (Manual)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Width</label>
+            <input id="cardW" type="number" step="0.1" value="54" onchange="updateCardSize()" class="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Height</label>
+            <input id="cardH" type="number" step="0.1" value="86" onchange="updateCardSize()" class="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Unit</label>
+            <select id="cardUnit" onchange="updateCardSize()" class="w-full px-2 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+              <option value="mm" selected>mm</option>
+              <option value="in">inch</option>
+            </select>
+          </div>
+        </div>
+        <div id="cardSizeStatus" class="text-xs font-semibold text-slate-700 bg-slate-100 rounded-lg px-3 py-2">
+          Active Card: 54.0 × 86.0 mm (Vertical)
+        </div>
+      </div>
+
+    </div>
+
+    <!-- NEW: SMART ERROR SCANNER & DUPLICATE ALERT BAR -->
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <h3 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Smart Error Scanner (Missing Photo • Duplicate ID • Overflow)</h3>
+        <p class="text-[11px] text-slate-500">Scan your entire Excel &amp; ZIP before printing to catch mistakes before fusing &amp; cutting.</p>
+      </div>
+      <button onclick="runErrorScanner()" class="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition whitespace-nowrap cursor-pointer">
+        Run Full QC Scan
+      </button>
+    </div>
+    <div id="qcScanResults" class="hidden bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-2 text-xs"></div>
+  </section>
+
+  <!-- ==================== TAB 2: SMART LAYOUT EDITOR ==================== -->
+  <section id="panel-editor" class="tab-panel hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Left Controls -->
+      <div class="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 shadow-sm space-y-4">
+        <!-- Side Switcher -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+          <button id="sideFrontBtn" onclick="switchEditorSide('front')" class="py-1.5 text-xs font-bold rounded-md bg-white text-slate-900 shadow-sm cursor-pointer">Front Side</button>
+          <button id="sideBackBtn" onclick="switchEditorSide('back')" class="py-1.5 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 cursor-pointer">Back Side</button>
+        </div>
+
+        <!-- Excel Column Chips -->
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">Click Column to Add</div>
+          <div id="columnChips" class="flex flex-wrap gap-1.5"></div>
+          <div class="grid grid-cols-3 gap-1.5 mt-2">
+            <button onclick="addElement('text','Label:')" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer">+ Static Label</button>
+            <button onclick="addElement('photo','PHOTO')" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer">+ Photo Box</button>
+            <button onclick="addElement('qr','{{ID}}')" class="px-2 py-1.5 rounded-lg border border-slate-300 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer">+ QR Code</button>
+          </div>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <!-- NEW: CUSTOM BOUNDARY LINES -->
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-2.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Custom Margin / Boundary Lines</span>
+            <button onclick="clearCustomGuides()" class="text-[10px] font-semibold text-red-600 hover:underline cursor-pointer">Clear</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="addCustomGuide('v')" class="px-2 py-1 rounded bg-white border border-amber-300 text-amber-800 text-[11px] font-semibold hover:bg-amber-50 cursor-pointer">+ Vertical Line (X)</button>
+            <button onclick="addCustomGuide('h')" class="px-2 py-1 rounded bg-white border border-emerald-300 text-emerald-800 text-[11px] font-semibold hover:bg-emerald-50 cursor-pointer">+ Horizontal Line (Y)</button>
+          </div>
+        </div>
+
+        <!-- Properties Panel -->
+        <div>
+          <div class="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">Selected Element Properties</div>
+          <div id="noSelMsg" class="text-xs text-slate-400 py-3">Click any element on the card canvas to move, snap, and style it.</div>
+
+          <div id="propPanel" class="hidden space-y-2.5">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Text / Field Binding</label>
+              <input id="elText" type="text" oninput="updateSelected('text', this.value)" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+            </div>
+
+            <div class="grid grid-cols-4 gap-1.5">
+              <div><label class="block text-[10px] font-semibold text-slate-500">X (mm)</label><input id="elX" type="number" step="0.1" oninput="updateSelected('x', +this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] font-semibold text-slate-500">Y (mm)</label><input id="elY" type="number" step="0.1" oninput="updateSelected('y', +this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] font-semibold text-slate-500">W (mm)</label><input id="elW" type="number" step="0.2" oninput="updateSelected('w', +this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] font-semibold text-slate-500">H (mm)</label><input id="elH" type="number" step="0.2" oninput="updateSelected('h', +this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+            </div>
+
+            <!-- NEW: 0.1 mm Micro-Nudge & Row Sync Controls -->
+            <div class="flex flex-wrap items-center justify-between gap-1.5 bg-slate-50 p-2 rounded-lg border border-slate-200">
+              <span class="text-[10px] font-bold text-slate-600">0.1mm Nudge:</span>
+              <div class="flex gap-1">
+                <button onclick="nudgeSelected(-0.1, 0)" class="px-1.5 py-0.5 text-[11px] bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer">◀</button>
+                <button onclick="nudgeSelected(0.1, 0)" class="px-1.5 py-0.5 text-[11px] bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer">▶</button>
+                <button onclick="nudgeSelected(0, -0.1)" class="px-1.5 py-0.5 text-[11px] bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer">▲</button>
+                <button onclick="nudgeSelected(0, 0.1)" class="px-1.5 py-0.5 text-[11px] bg-white border border-slate-300 rounded hover:bg-slate-100 cursor-pointer">▼</button>
+              </div>
+              <button onclick="matchSelectedToRowBaseline()" class="w-full mt-1 py-1 text-[10px] font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded hover:bg-sky-100 cursor-pointer">
+                Lock Same Y-Level to Closest Label
+              </button>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Font Family (Multi-Language)</label>
+              <select id="elFont" onchange="updateSelected('font', this.value)" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                <option value="'Inter', sans-serif">Inter (Clean Corporate Sans)</option>
+                <option value="'Poppins', sans-serif">Poppins (Modern Geometric)</option>
+                <option value="'Roboto', sans-serif">Roboto</option>
+                <option value="'Montserrat', sans-serif">Montserrat</option>
+                <option value="'Oswald', sans-serif">Oswald (Tall Bold)</option>
+                <option value="'Playfair Display', serif">Playfair Display (Serif)</option>
+                <option value="'Merriweather', serif">Merriweather (Serif)</option>
+                <option value="'Noto Sans Devanagari', sans-serif">Hindi/Marathi — Noto Sans Devanagari</option>
+                <option value="'Noto Serif Devanagari', serif">Hindi/Marathi — Noto Serif Devanagari</option>
+                <option value="'Mukta', sans-serif">Hindi/Marathi — Mukta</option>
+                <option value="'Hind', sans-serif">Hindi/Marathi — Hind</option>
+                <option value="'Baloo 2', sans-serif">Hindi/Marathi — Baloo 2</option>
+                <option value="'Noto Sans Gujarati', sans-serif">Gujarati — Noto Sans Gujarati</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Long Text Overflow Mode</label>
+              <select id="elOverflow" onchange="updateSelected('overflow', this.value)" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                <option value="shrink">Auto Font Size Shrink (Single Line)</option>
+                <option value="wrap">Wrap to Multiple Lines (Strict Left-Lock)</option>
+              </select>
+            </div>
+
+            <!-- NEW: Line Spacing + Left Boundary Lock -->
+            <div class="grid grid-cols-2 gap-2 items-center">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-500">Line Spacing</label>
+                <input id="elLineHeight" type="number" step="0.05" min="0.9" max="2.2" value="1.15" oninput="updateSelected('lineHeight', +this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" />
+              </div>
+              <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 pt-4 cursor-pointer">
+                <input id="elLeftLock" type="checkbox" onchange="updateSelected('leftLock', this.checked)" />
+                Strict Left-Lock
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="block text-[10px] font-semibold text-slate-500">Size (pt)</label><input id="elSize" type="number" step="0.5" min="3" oninput="updateSelected('size', +this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] font-semibold text-slate-500">Color</label><input id="elColor" type="color" oninput="updateSelected('color', this.value)" class="w-full h-[28px] border border-slate-300 rounded-md p-0.5 bg-white" /></div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-500">Align</label>
+                <select id="elAlign" onchange="updateSelected('align', this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md bg-white">
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[10px] font-semibold text-slate-500">Weight</label>
+                <select id="elWeight" onchange="updateSelected('weight', this.value)" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md bg-white">
+                  <option value="400">Regular</option>
+                  <option value="600">SemiBold</option>
+                  <option value="700">Bold</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 pt-1">
+              <button onclick="centerSelectedX()" class="py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Center X</button>
+              <button onclick="deleteSelected()" class="py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold hover:bg-red-700 cursor-pointer">Delete</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Interactive Stage -->
+      <div class="lg:col-span-8 bg-slate-100 border border-slate-200 rounded-xl p-5 flex flex-col items-center justify-center min-h-[500px] overflow-auto">
+        <div class="w-full max-w-md flex items-center justify-between mb-3 text-xs">
+          <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+            <input id="snapToggle" type="checkbox" checked class="rounded border-slate-300" />
+            Snap Guides Active (0.6mm Smooth)
+          </label>
+          <span class="flex items-center gap-3 text-[11px] font-medium text-slate-500">
+            <span class="flex items-center gap-1"><span class="w-3 h-0.5 bg-red-500 inline-block"></span> Y-Axis</span>
+            <span class="flex items-center gap-1"><span class="w-0.5 h-3 bg-blue-600 inline-block"></span> X-Axis</span>
+          </span>
+        </div>
+
+        <div id="cardStage">
+          <img id="stageBgImg" alt="Background" class="absolute inset-0 w-full h-full object-fill pointer-events-none hidden" />
+          <div id="guideH" class="guide-line guide-h"></div>
+          <div id="guideV" class="guide-line guide-v"></div>
+        </div>
+
+        <div id="coordPill" class="mt-3 px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-mono text-slate-600 shadow-sm">
+          Drag any element — use Arrow Keys for 0.1 mm precision nudge
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 3: PREVIEW & WATERMARK QC ==================== -->
+  <section id="panel-preview" class="tab-panel hidden">
+    <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 class="text-sm font-bold text-slate-900">Record-by-Record Card Preview &amp; QC</h2>
+          <p id="previewWatermarkNote" class="text-xs text-slate-500">Client Mode displays a diagonal "Neha Digital Print" watermark on all previews.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button onclick="openPhotoAdjustModal()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-xs font-semibold cursor-pointer">Fix This Photo</button>
+          <button onclick="prevRecord()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer">◀ Prev</button>
+          <span id="recordCounter" class="text-xs font-bold px-2.5 py-1 bg-slate-100 rounded-md text-slate-700">Sample</span>
+          <button onclick="nextRecord()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Next ▶</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+        <div class="flex flex-col items-center">
+          <div class="text-xs font-semibold text-slate-500 mb-2">Front Side Preview</div>
+          <canvas id="previewFront" class="max-w-full rounded-lg border border-slate-200 shadow-md bg-white"></canvas>
+        </div>
+        <div class="flex flex-col items-center">
+          <div class="text-xs font-semibold text-slate-500 mb-2">Back Side Preview</div>
+          <canvas id="previewBack" class="max-w-full rounded-lg border border-slate-200 shadow-md bg-white"></canvas>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== TAB 4: PRINT SHEET & SHARE LINK ==================== -->
+  <section id="panel-print" class="tab-panel hidden">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- Imposition Settings & Actions -->
+      <div class="lg:col-span-5 space-y-5">
+        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <h2 class="text-sm font-bold text-slate-900">Sheet Imposition Settings</h2>
+
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Sheet Size Preset</label>
+            <select id="sheetPreset" onchange="updateImposition()" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+              <option value="210,297" selected>A4 (210 × 297 mm) — 10-up Ready</option>
+              <option value="304.8,457.2">12 × 18 inch (304.8 × 457.2 mm)</option>
+              <option value="330.2,482.6">13 × 19 inch (330.2 × 482.6 mm)</option>
+              <option value="315,440">SRA3 (315 × 440 mm)</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Printer Border Margin (mm)</label>
+              <input id="printerMargin" type="number" value="2" step="0.5" min="0" onchange="updateImposition()" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-600 mb-1">Card Gap (mm)</label>
+              <input id="cardGap" type="number" value="0" step="0.5" min="0" onchange="updateImposition()" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] font-semibold text-slate-600">4-Side Manual Bleed</label>
+              <select id="bleedUnit" onchange="updateImposition()" class="text-[11px] px-2 py-0.5 border border-slate-300 rounded bg-white">
+                <option value="mm" selected>mm</option>
+                <option value="in">inch</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              <div><label class="block text-[10px] text-slate-500">Top</label><input id="bleedTop" type="number" value="0" step="0.5" min="0" onchange="updateImposition()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] text-slate-500">Right</label><input id="bleedRight" type="number" value="0" step="0.5" min="0" onchange="updateImposition()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] text-slate-500">Bottom</label><input id="bleedBottom" type="number" value="0" step="0.5" min="0" onchange="updateImposition()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+              <div><label class="block text-[10px] text-slate-500">Left</label><input id="bleedLeft" type="number" value="0" step="0.5" min="0" onchange="updateImposition()" class="w-full px-2 py-1 text-xs border border-slate-300 rounded-md" /></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-4 pt-1 text-xs font-medium text-slate-700">
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="autoOrient" type="checkbox" checked onchange="updateImposition()" />
+              Auto Orientation (Max Cards)
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer">
+              <input id="showCropMarks" type="checkbox" checked onchange="updateImposition()" />
+              Outside Crop Marks
+            </label>
+          </div>
+
+          <div id="impSummary" class="text-xs font-bold text-slate-900 bg-slate-100 border border-slate-200 rounded-lg px-3 py-2"></div>
+        </div>
+
+        <!-- Client Share Link Box -->
+        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+          <h2 class="text-sm font-bold text-slate-900">Client Finalize &amp; Share Link</h2>
+          <p class="text-xs text-slate-500">Saves your designs, layout, records &amp; print settings to generate a shareable link for Neha Digital Print.</p>
+          <button id="saveJobBtn" onclick="saveJobAndGenerateLink()" class="w-full py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer">
+            Generate Link &amp; Save Job
+          </button>
+
+          <div id="shareResultBox" class="hidden space-y-2 pt-1">
+            <div class="text-[11px] font-semibold text-emerald-700">Job Saved! Share this link with Neha Digital Print:</div>
+            <input id="shareLinkInput" type="text" readonly class="w-full px-2.5 py-1.5 text-[11px] bg-slate-50 border border-slate-300 rounded-lg font-mono" />
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="copyShareLink()" class="py-2 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Copy Link</button>
+              <button onclick="sendWhatsApp()" class="py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Send on WhatsApp</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PDF Export Box -->
+        <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-2.5">
+          <h2 class="text-sm font-bold text-slate-900">Print-Ready HD PDF Export (300 DPI)</h2>
+          <p id="pdfModeNote" class="text-xs text-slate-500">
+            In Client Mode, exported PDF includes the "Neha Digital Print" watermark. Unlock Admin Portal to export watermark-free.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button onclick="exportPDF(false)" class="py-2.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+              Export Front HD PDF
+            </button>
+            <button onclick="exportPDF(true)" class="py-2.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold cursor-pointer">
+              Export Duplex Mirrored PDF
+            </button>
+          </div>
+          <!-- NEW: 1-Click Client Proof Sheet PDF -->
+          <button onclick="exportProofSheetPDF()" class="w-full py-2 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-900 text-xs font-semibold cursor-pointer">
+            Export Watermarked Proof Sheet PDF (25 cards/page for WhatsApp QC)
+          </button>
+          <div id="exportStatus" class="text-xs text-slate-500"></div>
+        </div>
+      </div>
+
+      <!-- Live Sheet Preview -->
+      <div class="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 shadow-sm flex flex-col items-center">
+        <div class="w-full flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-900">Live Sheet Imposition Preview</h2>
+          <span class="text-[11px] text-slate-500">Blue = Trim Card • Outside Ticks = Crop Marks</span>
+        </div>
+        <canvas id="sheetCanvas" class="max-w-full rounded-md border border-slate-300 shadow-sm bg-white"></canvas>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<!-- ADMIN PIN MODAL -->
+<div id="adminModal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xs p-6 text-center space-y-4">
+    <div>
+      <h3 class="text-base font-bold text-slate-900">Admin Portal Login</h3>
+      <p class="text-xs text-slate-500 mt-1">Enter Admin PIN to load client jobs &amp; remove watermark.</p>
+    </div>
+    <input id="adminPinInput" type="password" placeholder="••••••"
+      onkeydown="if(event.key==='Enter')verifyAdminPin()"
+      class="w-full px-3 py-2.5 text-center text-lg font-bold tracking-[0.4em] border border-slate-300 rounded-xl focus:outline-none focus:border-slate-900" />
+    <div id="adminPinErr" class="text-xs font-semibold text-red-600 min-h-[16px]"></div>
+    <div class="grid grid-cols-2 gap-2">
+      <button onclick="closeAdminModal()" class="py-2 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Cancel</button>
+      <button onclick="verifyAdminPin()" class="py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Unlock</button>
+    </div>
+  </div>
+</div>
+
+<!-- NEW: QUICK PHOTO CROP / TILT / ZOOM MODAL -->
+<div id="photoAdjustModal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-sm p-5 space-y-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <h3 class="text-sm font-bold text-slate-900">Quick Photo Crop / Tilt / Zoom</h3>
+        <p id="photoAdjustKeyLabel" class="text-[11px] text-slate-500">Current record photo</p>
+      </div>
+      <button onclick="closePhotoAdjustModal()" class="text-xs font-bold text-slate-400 hover:text-slate-900 cursor-pointer">✕</button>
+    </div>
+
+    <div class="flex justify-center bg-slate-100 rounded-xl p-3 border border-slate-200">
+      <canvas id="photoAdjustPreview" width="180" height="225" class="rounded-lg border border-slate-300 bg-white shadow-sm"></canvas>
+    </div>
+
+    <div class="space-y-2.5 text-xs">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-slate-600 w-16">Rotate</span>
+        <input id="adjRot" type="range" min="-25" max="25" step="0.5" value="0" oninput="updatePhotoAdjPreview()" class="flex-1" />
+        <button onclick="rotatePhoto90()" class="px-2 py-1 rounded border border-slate-300 text-[10px] font-bold hover:bg-slate-50 cursor-pointer">+90°</button>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-slate-600 w-16">Zoom</span>
+        <input id="adjZoom" type="range" min="1" max="2.5" step="0.05" value="1" oninput="updatePhotoAdjPreview()" class="flex-1" />
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-slate-600 w-16">Left/Right</span>
+        <input id="adjPanX" type="range" min="-50" max="50" step="1" value="0" oninput="updatePhotoAdjPreview()" class="flex-1" />
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-semibold text-slate-600 w-16">Up/Down</span>
+        <input id="adjPanY" type="range" min="-50" max="50" step="1" value="0" oninput="updatePhotoAdjPreview()" class="flex-1" />
+      </div>
+    </div>
+
+    <div class="grid grid-cols-2 gap-2 pt-1">
+      <button onclick="resetCurrentPhotoAdj()" class="py-2 rounded-lg border border-slate-300 text-xs font-semibold hover:bg-slate-50 cursor-pointer">Reset Photo</button>
+      <button onclick="saveCurrentPhotoAdj()" class="py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">Apply Fix</button>
+    </div>
+  </div>
+</div>
+
+<!-- FIREBASE + APPLICATION LOGIC -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+  import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+  import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+  const appId = typeof __app_id !== 'undefined' ? __app_id : 'neha-digital-id-studio';
+  let db = null, auth = null, currentUser = null;
+
+  async function initFirebase() {
+    try {
+      if (typeof __firebase_config === 'undefined') return;
+      const firebaseConfig = JSON.parse(__firebase_config);
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      auth = getAuth(app);
+      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+        currentUser = cred.user;
+      } else {
+        const cred = await signInAnonymously(auth);
+        currentUser = cred.user;
+      }
+    } catch (err) {
+      console.warn('Firebase init fallback:', err);
+    }
+  }
+  initFirebase();
+
+  window._cloudSaveJob = async (jobId, payload) => {
+    if (!db || !currentUser) return false;
+    try {
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'id_card_jobs', jobId);
+      await setDoc(ref, payload);
+      return true;
+    } catch (e) {
+      console.error('Cloud save error:', e);
+      return false;
+    }
+  };
+
+  window._cloudLoadJob = async (jobId) => {
+    if (!db || !currentUser) return null;
+    try {
+      const ref = doc(db, 'artifacts', appId, 'public', 'data', 'id_card_jobs', jobId);
+      const snap = await getDoc(ref);
+      return snap.exists() ? snap.data() : null;
+    } catch (e) {
+      console.error('Cloud load error:', e);
+      return null;
+    }
+  };
+</script>
+
+<script>
+  // ==================== STATE ====================
+  const ADMIN_PIN = '251226';
+  let isAdmin = false;
+  let currentSide = 'front';
+  let currentRecordIdx = 0;
+  let cardWmm = 54, cardHmm = 86;
+  let columns = ['Name', 'Class', 'DOB', 'Roll', 'ID'];
+  let records = [];
+  let photos = {};
+  let photoDataUrls = {};
+  let photoTransforms = {}; // NEW: per-photo { rot, rot90, zoom, panX, panY }
+  let customGuides = { front: { h: [], v: [] }, back: { h: [], v: [] } }; // NEW: custom margin/boundary lines
+  let bgImages = { front: null, back: null };
+  let bgDataUrls = { front: null, back: null };
+  let selectedId = null;
+  let lastGeneratedLink = '';
+  let lastGeneratedJobId = '';
+
+  let elements = {
+    front: [
+      { id: 'e_photo', type: 'photo', text: 'PHOTO', x: 17, y: 14, w: 20, h: 25, font: "'Inter', sans-serif", size: 7, color: '#0f172a', align: 'center', weight: '600', overflow: 'shrink', lineHeight: 1.15, leftLock: false },
+      { id: 'e_name', type: 'text', text: '{{Name}}', x: 4, y: 44, w: 46, h: 7, font: "'Poppins', sans-serif", size: 9.5, color: '#0f172a', align: 'center', weight: '700', overflow: 'shrink', lineHeight: 1.15, leftLock: false },
+      { id: 'e_dob', type: 'text', text: 'DOB: {{DOB}}', x: 4, y: 53, w: 46, h: 5.5, font: "'Inter', sans-serif", size: 7.5, color: '#334155', align: 'center', weight: '600', overflow: 'shrink', lineHeight: 1.15, leftLock: false }
+    ],
+    back: [
+      { id: 'b_qr', type: 'qr', text: '{{ID}}', x: 17, y: 28, w: 20, h: 20, font: "'Inter', sans-serif", size: 7, color: '#000000', align: 'center', weight: '400', overflow: 'shrink', lineHeight: 1.15, leftLock: false }
+    ]
+  };
+
+  const STAGE_SCALE = 4.2;
+
+  // ==================== UTILITIES ====================
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+
+  function imageToCompressedDataUrl(img, maxDim = 900, quality = 0.78) {
+    const c = document.createElement('canvas');
+    let w = img.width, h = img.height;
+    if (Math.max(w, h) > maxDim) {
+      const r = maxDim / Math.max(w, h);
+      w = Math.round(w * r);
+      h = Math.round(h * r);
+    }
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', quality);
+  }
+
+  // ==================== TABS ====================
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('bg-slate-900', 'text-white');
+        b.classList.add('text-slate-600', 'hover:bg-slate-100');
+      });
+      btn.classList.add('bg-slate-900', 'text-white');
+      btn.classList.remove('text-slate-600', 'hover:bg-slate-100');
+
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('panel-' + btn.dataset.tab).classList.remove('hidden');
+
+      if (btn.dataset.tab === 'editor') renderStage();
+      if (btn.dataset.tab === 'preview') renderPreviews();
+      if (btn.dataset.tab === 'print') updateImposition();
+    });
+  });
+
+  // ==================== ADMIN PORTAL (PIN 251226) ====================
+  function openAdminModal() {
+    document.getElementById('adminModal').classList.remove('hidden');
+    document.getElementById('adminPinInput').value = '';
+    document.getElementById('adminPinErr').textContent = '';
+    setTimeout(() => document.getElementById('adminPinInput').focus(), 50);
+  }
+  function closeAdminModal() {
+    document.getElementById('adminModal').classList.add('hidden');
+  }
+  function verifyAdminPin() {
+    const val = document.getElementById('adminPinInput').value.trim();
+    if (val === ADMIN_PIN) {
+      isAdmin = true;
+      closeAdminModal();
+      document.getElementById('adminBanner').classList.remove('hidden');
+      const badge = document.getElementById('modeBadge');
+      badge.textContent = 'Admin Mode (No Watermark)';
+      badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+      document.getElementById('previewWatermarkNote').textContent = 'Admin Mode active — Watermark completely removed.';
+      document.getElementById('pdfModeNote').textContent = 'Admin Mode active — Exports are crisp 300 DPI PDF with ZERO watermark.';
+      renderPreviews();
+      showToast('Admin Portal unlocked! Watermark removed.');
+    } else {
+      document.getElementById('adminPinErr').textContent = 'Incorrect Admin PIN.';
+    }
+  }
+  function lockAdmin() {
+    isAdmin = false;
+    document.getElementById('adminBanner').classList.add('hidden');
+    const badge = document.getElementById('modeBadge');
+    badge.textContent = 'Client Mode (Watermarked)';
+    badge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-amber-300 border border-slate-700';
+    document.getElementById('previewWatermarkNote').textContent = 'Client Mode displays a diagonal "Neha Digital Print" watermark on all previews.';
+    document.getElementById('pdfModeNote').textContent = 'In Client Mode, exported PDF includes the "Neha Digital Print" watermark. Unlock Admin Portal to export watermark-free.';
+    renderPreviews();
+    showToast('Switched back to Client Mode.');
+  }
+
+  // ==================== EXCEL DOB PARSER (DD/MM/YYYY) + MAGIC CLEANER ====================
+  function formatExcelCell(val, header) {
+    if (val === null || val === undefined) return '';
+    const isDateCol = /dob|birth|date/i.test(header || '');
+    if (typeof val === 'number' && isDateCol && val > 1 && val < 100000) {
+      const d = XLSX.SSF.parse_date_code(val);
+      if (d) return `${pad2(d.d)}/${pad2(d.m)}/${d.y}`;
+    }
+    if (val instanceof Date && !isNaN(val)) {
+      return `${pad2(val.getDate())}/${pad2(val.getMonth() + 1)}/${val.getFullYear()}`;
+    }
+    const s = String(val).trim();
+    if (isDateCol) {
+      let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+      if (m) return `${pad2(m[3])}/${pad2(m[2])}/${m[1]}`;
+      m = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+      if (m) return `${pad2(m[1])}/${pad2(m[2])}/${m[3]}`;
+    }
+    return s;
+  }
+
+  function toProperCase(str) {
+    return String(str || '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, c => c.toUpperCase());
+  }
+
+  function cleanExcelData() {
+    if (!records.length) { showToast('Upload an Excel file first.'); return; }
+    let fixes = 0;
+    records = records.map(row => {
+      const out = { ...row };
+      columns.forEach(col => {
+        const raw = String(out[col] ?? '');
+        let cleaned = raw.replace(/\s+/g, ' ').trim();
+        if (/name|student|father|mother|school|city/i.test(col) && cleaned) {
+          // Only apply Proper Case to pure Latin strings to avoid altering Indic matras
+          if (/^[A-Za-z0-9\s.'-]+$/.test(cleaned)) {
+            cleaned = toProperCase(cleaned);
+          }
+        }
+        if (/mobile|phone|contact|tel/i.test(col)) {
+          cleaned = cleaned.replace(/^\+?91[\s-]*/, '').replace(/\s+/g, '');
+        }
+        if (/dob|birth|date/i.test(col)) {
+          cleaned = formatExcelCell(cleaned, col);
+        }
+        if (cleaned !== raw) fixes++;
+        out[col] = cleaned;
+      });
+      return out;
+    });
+    renderExcelPreviewTable();
+    renderPreviews();
+    showToast(`Excel cleaned! Fixed ${fixes} messy cells.`);
+  }
+
+  document.getElementById('excelInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '' });
+      if (!raw.length) return;
+      columns = raw[0].map(c => String(c).trim()).filter(Boolean);
+      records = raw.slice(1)
+        .filter(r => r.some(x => String(x).trim() !== ''))
+        .map(r => {
+          const obj = {};
+          columns.forEach((col, i) => obj[col] = formatExcelCell(r[i], col));
+          return obj;
+        });
+      currentRecordIdx = 0;
+      document.getElementById('excelStatus').className = 'text-xs font-semibold text-emerald-700';
+      document.getElementById('excelStatus').textContent = `Loaded ${records.length} records & ${columns.length} columns (DOB normalized to DD/MM/YYYY).`;
+      populatePhotoColSelect();
+      renderColumnChips();
+      renderExcelPreviewTable();
+      showToast(`Excel loaded: ${records.length} records.`);
+    } catch (err) {
+      document.getElementById('excelStatus').className = 'text-xs font-semibold text-red-600';
+      document.getElementById('excelStatus').textContent = 'Failed to parse Excel file.';
+    }
+  });
+
+  function populatePhotoColSelect() {
+    const sel = document.getElementById('photoColSelect');
+    sel.innerHTML = '<option value="">Auto-detect (ID / GR / Roll / Code)</option>' +
+      columns.map(c => `<option value="${c}">${c}</option>`).join('');
+  }
+
+  function renderExcelPreviewTable() {
+    const wrap = document.getElementById('excelPreviewWrap');
+    if (!records.length) { wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    const head = '<tr>' + columns.map(c => `<th class="px-2 py-1.5 bg-slate-100 text-left text-[11px] font-bold text-slate-700 border-b border-slate-200 whitespace-nowrap">${c}</th>`).join('') + '</tr>';
+    const body = records.slice(0, 5).map(r => '<tr>' + columns.map(c => `<td class="px-2 py-1 text-[11px] text-slate-600 border-b border-slate-100 whitespace-nowrap">${r[c] ?? ''}</td>`).join('') + '</tr>').join('');
+    wrap.innerHTML = `<table class="w-full border-collapse"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+  }
+
+  // ==================== PHOTO ZIP ====================
+  document.getElementById('zipInput').addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const zip = await JSZip.loadAsync(file);
+      let count = 0;
+      for (const [name, entry] of Object.entries(zip.files)) {
+        if (entry.dir || !/\.(jpe?g|png|webp)$/i.test(name)) continue;
+        const key = name.split('/').pop().replace(/\.(jpe?g|png|webp)$/i, '').trim().toLowerCase();
+        const blob = await entry.async('blob');
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.src = url;
+        await new Promise(res => { img.onload = res; img.onerror = res; });
+        if (img.width > 0) {
+          photos[key] = img;
+          if (count < 120) photoDataUrls[key] = imageToCompressedDataUrl(img, 360, 0.72);
+          count++;
+        }
+      }
+      document.getElementById('zipStatus').className = 'text-xs font-semibold text-emerald-700 mt-2';
+      document.getElementById('zipStatus').textContent = `Loaded ${count} photos from ZIP.`;
+      showToast(`ZIP loaded: ${count} photos.`);
+    } catch (err) {
+      document.getElementById('zipStatus').className = 'text-xs font-semibold text-red-600 mt-2';
+      document.getElementById('zipStatus').textContent = 'Failed to read ZIP file.';
+    }
+  });
+
+  // ==================== QUICK PHOTO CROP / TILT / ZOOM ====================
+  function getActivePhotoKey() {
+    const rec = records[currentRecordIdx];
+    const col = document.getElementById('photoColSelect').value ||
+      columns.find(c => /id|gr|roll|code/i.test(c)) || columns[0];
+    return rec ? String(rec[col] || '').trim().toLowerCase() : '';
+  }
+
+  function openPhotoAdjustModal() {
+    const key = getActivePhotoKey();
+    if (!key || !photos[key]) {
+      showToast('No matching photo found for this record.');
+      return;
+    }
+    const t = photoTransforms[key] || { rot: 0, rot90: 0, zoom: 1, panX: 0, panY: 0 };
+    document.getElementById('photoAdjustKeyLabel').textContent = `Editing Photo Key: ${key.toUpperCase()}`;
+    document.getElementById('adjRot').value = t.rot;
+    document.getElementById('adjZoom').value = t.zoom;
+    document.getElementById('adjPanX').value = t.panX;
+    document.getElementById('adjPanY').value = t.panY;
+    window._adjRot90 = t.rot90 || 0;
+    document.getElementById('photoAdjustModal').classList.remove('hidden');
+    updatePhotoAdjPreview();
+  }
+
+  function closePhotoAdjustModal() {
+    document.getElementById('photoAdjustModal').classList.add('hidden');
+  }
+
+  function rotatePhoto90() {
+    window._adjRot90 = ((window._adjRot90 || 0) + 90) % 360;
+    updatePhotoAdjPreview();
+  }
+
+  function drawAdjustedPhoto(ctx, img, x, y, w, h, key) {
+    const fitMode = document.getElementById('photoFitMode') ? document.getElementById('photoFitMode').value : 'passport';
+    const t = photoTransforms[key] || { rot: 0, rot90: 0, zoom: 1, panX: 0, panY: 0 };
+    const totalDeg = (t.rot || 0) + (t.rot90 || 0);
+    const zoom = t.zoom || 1;
+    const isSideways = Math.abs(t.rot90 % 180) === 90;
+    const srcW = isSideways ? img.height : img.width;
+    const srcH = isSideways ? img.width : img.height;
+    const r = Math.max(w / srcW, h / srcH) * zoom;
+    const dw = img.width * r;
+    const dh = img.height * r;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+
+    // Smart passport top-bias so head doesn't get cut
+    const yBias = (fitMode === 'passport') ? (h - (isSideways ? dw : dh)) * -0.18 : 0;
+    const offX = ((t.panX || 0) / 100) * w;
+    const offY = ((t.panY || 0) / 100) * h + yBias;
+
+    ctx.translate(x + w / 2 + offX, y + h / 2 + offY);
+    ctx.rotate((totalDeg * Math.PI) / 180);
+    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+    ctx.restore();
+  }
+
+  function updatePhotoAdjPreview() {
+    const key = getActivePhotoKey();
+    const img = photos[key];
+    if (!img) return;
+    const prevT = photoTransforms[key];
+    photoTransforms[key] = {
+      rot: parseFloat(document.getElementById('adjRot').value) || 0,
+      rot90: window._adjRot90 || 0,
+      zoom: parseFloat(document.getElementById('adjZoom').value) || 1,
+      panX: parseFloat(document.getElementById('adjPanX').value) || 0,
+      panY: parseFloat(document.getElementById('adjPanY').value) || 0
+    };
+    const c = document.getElementById('photoAdjustPreview');
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(0, 0, c.width, c.height);
+    drawAdjustedPhoto(ctx, img, 0, 0, c.width, c.height, key);
+    if (!window._savingAdj) {
+      window._tempAdj = { ...photoTransforms[key] };
+      if (prevT) photoTransforms[key] = prevT;
+      else delete photoTransforms[key];
+    }
+  }
+
+  function saveCurrentPhotoAdj() {
+    const key = getActivePhotoKey();
+    if (key && window._tempAdj) {
+      photoTransforms[key] = window._tempAdj;
+      renderPreviews();
+      showToast(`Saved photo crop/tilt fix for ${key.toUpperCase()}.`);
+    }
+    closePhotoAdjustModal();
+  }
+
+  function resetCurrentPhotoAdj() {
+    const key = getActivePhotoKey();
+    if (key) delete photoTransforms[key];
+    document.getElementById('adjRot').value = 0;
+    document.getElementById('adjZoom').value = 1;
+    document.getElementById('adjPanX').value = 0;
+    document.getElementById('adjPanY').value = 0;
+    window._adjRot90 = 0;
+    updatePhotoAdjPreview();
+    renderPreviews();
+  }
+
+  // ==================== SMART ERROR SCANNER & DUPLICATE ALERT ====================
+  function runErrorScanner() {
+    const box = document.getElementById('qcScanResults');
+    box.classList.remove('hidden');
+    if (!records.length) {
+      box.innerHTML = '<div class="text-amber-700 font-semibold">Please upload an Excel file first to run the QC scan.</div>';
+      return;
+    }
+
+    const chosenPhotoCol = document.getElementById('photoColSelect').value ||
+      columns.find(c => /id|gr|roll|code/i.test(c)) || columns[0];
+
+    const missingPhotos = [];
+    const seenIds = {};
+    const duplicates = [];
+    const emptyRows = [];
+    const longTexts = [];
+
+    const tmpCanvas = document.createElement('canvas');
+    const ctx = tmpCanvas.getContext('2d');
+    const pxPerMm = 150 / 25.4;
+
+    records.forEach((rec, idx) => {
+      const rowNum = idx + 1;
+      const key = String(rec[chosenPhotoCol] || '').trim().toLowerCase();
+      if (!key) emptyRows.push(`Row ${rowNum}`);
+      else {
+        if (!photos[key]) missingPhotos.push(`Row ${rowNum} (${key})`);
+        if (seenIds[key]) duplicates.push(`Row ${rowNum} (${key})`);
+        seenIds[key] = true;
+      }
+
+      // Check text overflow in active front text boxes
+      elements.front.filter(e => e.type === 'text' && /\{\{/.test(e.text)).forEach(el => {
+        const txt = resolveTemplate(el.text, rec);
+        const fontPx = el.size * (150 / 72);
+        ctx.font = `${el.weight} ${fontPx}px ${el.font}`;
+        if (ctx.measureText(txt).width > el.w * pxPerMm) {
+          longTexts.push(`Row ${rowNum} — "${txt.slice(0, 22)}${txt.length > 22 ? '…' : ''}"`);
+        }
+      });
+    });
+
+    const badge = (label, count, color) =>
+      `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold ${color}">${label}: ${count}</span>`;
+
+    let html = `<div class="flex flex-wrap gap-2 items-center">
+      ${badge('Total Records', records.length, 'bg-slate-100 text-slate-800')}
+      ${badge('Missing Photos', missingPhotos.length, missingPhotos.length ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700')}
+      ${badge('Duplicate IDs', duplicates.length, duplicates.length ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-700')}
+      ${badge('Long Text (Will Shrink/Wrap)', longTexts.length, longTexts.length ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-700')}
+    </div>`;
+
+    if (missingPhotos.length) {
+      html += `<div class="text-red-700 bg-red-50 border border-red-200 rounded-lg p-2"><b>Missing Photos:</b> ${missingPhotos.slice(0, 15).join(', ')}${missingPhotos.length > 15 ? ` ... (+${missingPhotos.length - 15} more)` : ''}</div>`;
+    }
+    if (duplicates.length) {
+      html += `<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2"><b>Duplicate IDs:</b> ${duplicates.slice(0, 15).join(', ')}</div>`;
+    }
+    if (longTexts.length) {
+      html += `<div class="text-sky-800 bg-sky-50 border border-sky-200 rounded-lg p-2"><b>Long Text Alerts (use Auto-Shrink or Wrap):</b> ${longTexts.slice(0, 8).join(' • ')}${longTexts.length > 8 ? ` ... (+${longTexts.length - 8} more)` : ''}</div>`;
+    }
+    if (!missingPhotos.length && !duplicates.length && !longTexts.length) {
+      html += `<div class="text-emerald-700 font-semibold">All records passed QC cleanly! Ready for preview &amp; print.</div>`;
+    }
+    box.innerHTML = html;
+    showToast('QC Error Scan complete.');
+  }
+
+  // ==================== BACKGROUNDS ====================
+  function bindBgUpload(inputId, side) {
+    document.getElementById(inputId).addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        bgImages[side] = img;
+        bgDataUrls[side] = imageToCompressedDataUrl(img, 1200, 0.85);
+        renderStage();
+        renderPreviews();
+        showToast(`${side.toUpperCase()} background updated.`);
+      };
+      img.src = url;
+    });
+  }
+  bindBgUpload('frontBgInput', 'front');
+  bindBgUpload('backBgInput', 'back');
+
+  // ==================== CARD SIZE ====================
+  function applyCardPreset() {
+    const val = document.getElementById('cardPreset').value;
+    if (val === 'custom') return;
+    const [w, h, u] = val.split(',');
+    document.getElementById('cardW').value = w;
+    document.getElementById('cardH').value = h;
+    document.getElementById('cardUnit').value = u;
+    updateCardSize();
+  }
+  function updateCardSize() {
+    const w = parseFloat(document.getElementById('cardW').value) || 54;
+    const h = parseFloat(document.getElementById('cardH').value) || 86;
+    const u = document.getElementById('cardUnit').value;
+    cardWmm = u === 'in' ? w * 25.4 : w;
+    cardHmm = u === 'in' ? h * 25.4 : h;
+    const orient = cardHmm >= cardWmm ? 'Vertical' : 'Horizontal';
+    document.getElementById('cardSizeStatus').textContent = `Active Card: ${cardWmm.toFixed(1)} × ${cardHmm.toFixed(1)} mm (${orient})`;
+    renderStage();
+    updateImposition();
+  }
+
+  // ==================== SMART LAYOUT EDITOR ====================
+  function renderColumnChips() {
+    document.getElementById('columnChips').innerHTML = columns.map(c =>
+      `<button onclick="addElement('text','{{${c}}}')" class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold text-slate-800 cursor-pointer">+ ${c}</button>`
+    ).join('');
+  }
+  renderColumnChips();
+
+  function switchEditorSide(side) {
+    currentSide = side;
+    selectedId = null;
+    document.getElementById('sideFrontBtn').className = side === 'front'
+      ? 'py-1.5 text-xs font-bold rounded-md bg-white text-slate-900 shadow-sm cursor-pointer'
+      : 'py-1.5 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 cursor-pointer';
+    document.getElementById('sideBackBtn').className = side === 'back'
+      ? 'py-1.5 text-xs font-bold rounded-md bg-white text-slate-900 shadow-sm cursor-pointer'
+      : 'py-1.5 text-xs font-bold rounded-md text-slate-600 hover:text-slate-900 cursor-pointer';
+    renderStage();
+  }
+
+  function addElement(type, text) {
+    const id = 'el_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+    elements[currentSide].push({
+      id, type, text,
+      x: 10, y: 10,
+      w: type === 'text' ? 34 : 18,
+      h: type === 'text' ? 6 : 22,
+      font: "'Inter', sans-serif",
+      size: 8.5,
+      color: '#0f172a',
+      align: type === 'text' ? 'left' : 'center',
+      weight: '600',
+      overflow: 'shrink',
+      lineHeight: 1.15,
+      leftLock: type === 'text'
+    });
+    selectedId = id;
+    renderStage();
+  }
+
+  function addCustomGuide(axis) {
+    const pos = axis === 'v' ? cardWmm / 2 : cardHmm / 2;
+    customGuides[currentSide][axis].push(pos);
+    renderStage();
+    showToast(`Added custom ${axis === 'v' ? 'Vertical (X)' : 'Horizontal (Y)'} guide line.`);
+  }
+  function clearCustomGuides() {
+    customGuides[currentSide] = { h: [], v: [] };
+    renderStage();
+  }
+
+  function renderStage() {
+    const stage = document.getElementById('cardStage');
+    stage.style.width = (cardWmm * STAGE_SCALE) + 'px';
+    stage.style.height = (cardHmm * STAGE_SCALE) + 'px';
+    const bg = document.getElementById('stageBgImg');
+    if (bgImages[currentSide]) {
+      bg.src = bgImages[currentSide].src;
+      bg.classList.remove('hidden');
+    } else {
+      bg.classList.add('hidden');
+    }
+
+    // Render custom boundary lines
+    stage.querySelectorAll('.custom-guide-h, .custom-guide-v').forEach(n => n.remove());
+    customGuides[currentSide].h.forEach(y => {
+      const g = document.createElement('div');
+      g.className = 'custom-guide-h';
+      g.style.top = (y * STAGE_SCALE) + 'px';
+      stage.appendChild(g);
+    });
+    customGuides[currentSide].v.forEach(x => {
+      const g = document.createElement('div');
+      g.className = 'custom-guide-v';
+      g.style.left = (x * STAGE_SCALE) + 'px';
+      stage.appendChild(g);
+    });
+
+    stage.querySelectorAll('.el-item').forEach(n => n.remove());
+    elements[currentSide].forEach(el => {
+      const div = document.createElement('div');
+      div.className = 'el-item' + (el.id === selectedId ? ' selected' : '') + (el.leftLock ? ' left-locked' : '');
+      div.style.left = (el.x * STAGE_SCALE) + 'px';
+      div.style.top = (el.y * STAGE_SCALE) + 'px';
+      div.style.width = (el.w * STAGE_SCALE) + 'px';
+      div.style.height = (el.h * STAGE_SCALE) + 'px';
+      div.style.fontFamily = el.font;
+      div.style.fontSize = (el.size * 1.48) + 'px';
+      div.style.lineHeight = String(el.lineHeight || 1.15);
+      div.style.color = el.color;
+      div.style.textAlign = el.align;
+      div.style.fontWeight = el.weight;
+      if (el.type === 'photo' || el.type === 'qr') {
+        div.style.background = 'rgba(148,163,184,0.28)';
+        div.style.border = el.id === selectedId ? '1.5px solid #0284c7' : '1px dashed #64748b';
+        div.style.fontSize = '10px';
+        div.style.fontWeight = '700';
+        div.style.alignItems = 'center';
+        div.style.justifyContent = 'center';
+        div.textContent = el.type === 'qr' ? 'QR CODE' : 'PHOTO BOX';
+      } else {
+        div.textContent = el.text;
+      }
+      div.onpointerdown = (ev) => startDrag(ev, el, div);
+      stage.appendChild(div);
+    });
+    syncPropPanel();
+  }
+
+  function syncPropPanel() {
+    const el = elements[currentSide].find(e => e.id === selectedId);
+    if (!el) {
+      document.getElementById('noSelMsg').classList.remove('hidden');
+      document.getElementById('propPanel').classList.add('hidden');
+      return;
+    }
+    document.getElementById('noSelMsg').classList.add('hidden');
+    document.getElementById('propPanel').classList.remove('hidden');
+    document.getElementById('elText').value = el.text;
+    document.getElementById('elX').value = el.x.toFixed(1);
+    document.getElementById('elY').value = el.y.toFixed(1);
+    document.getElementById('elW').value = el.w.toFixed(1);
+    document.getElementById('elH').value = el.h.toFixed(1);
+    document.getElementById('elFont').value = el.font;
+    document.getElementById('elOverflow').value = el.overflow || 'shrink';
+    document.getElementById('elLineHeight').value = el.lineHeight || 1.15;
+    document.getElementById('elLeftLock').checked = !!el.leftLock;
+    document.getElementById('elSize').value = el.size;
+    document.getElementById('elColor').value = el.color;
+    document.getElementById('elAlign').value = el.align;
+    document.getElementById('elWeight').value = el.weight;
+  }
+
+  function updateSelected(key, val) {
+    const el = elements[currentSide].find(e => e.id === selectedId);
+    if (!el) return;
+    el[key] = val;
+    if (key === 'leftLock' && val === true) el.align = 'left';
+    renderStage();
+  }
+  function nudgeSelected(dx, dy) {
+    const el = elements[currentSide].find(e => e.id === selectedId);
+    if (!el) return;
+    el.x = +(el.x + dx).toFixed(2);
+    el.y = +(el.y + dy).toFixed(2);
+    renderStage();
+    document.getElementById('coordPill').textContent = `X: ${el.x.toFixed(1)} mm | Y: ${el.y.toFixed(1)} mm`;
+  }
+  function matchSelectedToRowBaseline() {
+    const el = elements[currentSide].find(e => e.id === selectedId);
+    if (!el) return;
+    const others = elements[currentSide].filter(o => o.id !== el.id && o.type === 'text');
+    if (!others.length) return;
+    others.sort((a, b) => Math.abs(a.y - el.y) - Math.abs(b.y - el.y));
+    el.y = others[0].y;
+    renderStage();
+    showToast(`Locked Y-level to ${el.y.toFixed(1)} mm (same baseline).`);
+  }
+  function centerSelectedX() {
+    const el = elements[currentSide].find(e => e.id === selectedId);
+    if (!el) return;
+    el.x = (cardWmm - el.w) / 2;
+    renderStage();
+  }
+  function deleteSelected() {
+    elements[currentSide] = elements[currentSide].filter(e => e.id !== selectedId);
+    selectedId = null;
+    renderStage();
+  }
+
+  // Keyboard 0.1 mm Micro-Nudge
+  window.addEventListener('keydown', (e) => {
+    if (!selectedId) return;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+    const step = e.shiftKey ? 0.5 : 0.1;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeSelected(-step, 0); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); nudgeSelected(step, 0); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); nudgeSelected(0, -step); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); nudgeSelected(0, step); }
+  });
+
+  // Smooth Magnetic X (Blue) & Y (Red) Snap Guides (0.6 mm tolerance)
+  function startDrag(ev, el, div) {
+    ev.preventDefault();
+    selectedId = el.id;
+    syncPropPanel();
+    const stage = document.getElementById('cardStage');
+    stage.querySelectorAll('.el-item').forEach(n => n.classList.remove('selected'));
+    div.classList.add('selected');
+
+    const startX = ev.clientX, startY = ev.clientY;
+    const origX = el.x, origY = el.y;
+    const guideH = document.getElementById('guideH');
+    const guideV = document.getElementById('guideV');
+    const snapOn = document.getElementById('snapToggle').checked;
+    const SNAP_MM = 0.6;
+
+    const onMove = (m) => {
+      let nx = origX + (m.clientX - startX) / STAGE_SCALE;
+      let ny = origY + (m.clientY - startY) / STAGE_SCALE;
+      let snapX = null, snapY = null;
+
+      if (snapOn) {
+        if (Math.abs((nx + el.w/2) - cardWmm/2) < SNAP_MM) { nx = cardWmm/2 - el.w/2; snapX = cardWmm/2; }
+        if (Math.abs((ny + el.h/2) - cardHmm/2) < SNAP_MM) { ny = cardHmm/2 - el.h/2; snapY = cardHmm/2; }
+        for (const o of elements[currentSide]) {
+          if (o.id === el.id) continue;
+          if (Math.abs(ny - o.y) < SNAP_MM) { ny = o.y; snapY = o.y; }
+          else if (Math.abs((ny + el.h/2) - (o.y + o.h/2)) < SNAP_MM) { ny = (o.y + o.h/2) - el.h/2; snapY = o.y + o.h/2; }
+          else if (Math.abs((ny + el.h) - (o.y + o.h)) < SNAP_MM) { ny = (o.y + o.h) - el.h; snapY = o.y + o.h; }
+
+          if (Math.abs(nx - o.x) < SNAP_MM) { nx = o.x; snapX = o.x; }
+          else if (Math.abs((nx + el.w/2) - (o.x + o.w/2)) < SNAP_MM) { nx = (o.x + o.w/2) - el.w/2; snapX = o.x + o.w/2; }
+          else if (Math.abs((nx + el.w) - (o.x + o.w)) < SNAP_MM) { nx = (o.x + o.w) - el.w; snapX = o.x + o.w; }
+        }
+        // Snap to custom boundary lines
+        for (const gy of customGuides[currentSide].h) {
+          if (Math.abs(ny - gy) < SNAP_MM) { ny = gy; snapY = gy; }
+        }
+        for (const gx of customGuides[currentSide].v) {
+          if (Math.abs(nx - gx) < SNAP_MM) { nx = gx; snapX = gx; }
+        }
+      }
+
+      el.x = nx; el.y = ny;
+      div.style.left = (el.x * STAGE_SCALE) + 'px';
+      div.style.top = (el.y * STAGE_SCALE) + 'px';
+
+      if (snapY !== null) { guideH.style.top = (snapY * STAGE_SCALE) + 'px'; guideH.style.display = 'block'; }
+      else guideH.style.display = 'none';
+      if (snapX !== null) { guideV.style.left = (snapX * STAGE_SCALE) + 'px'; guideV.style.display = 'block'; }
+      else guideV.style.display = 'none';
+
+      document.getElementById('coordPill').textContent = `X: ${el.x.toFixed(1)} mm | Y: ${el.y.toFixed(1)} mm`;
+      document.getElementById('elX').value = el.x.toFixed(1);
+      document.getElementById('elY').value = el.y.toFixed(1);
+    };
+    const onUp = () => {
+      guideH.style.display = 'none';
+      guideV.style.display = 'none';
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  // ==================== HIGH-RES CARD RENDERER (LEFT-LOCK, EXACT BASELINE, AUTO-SHRINK & WRAP) ====================
+  function resolveTemplate(tpl, rec) {
+    return String(tpl || '').replace(/\{\{([^}]+)\}\}/g, (_, k) => {
+      const key = k.trim();
+      return rec && rec[key] !== undefined ? rec[key] : `{{${key}}}`;
+    });
+  }
+
+  function drawWrappedText(ctx, text, x, y, maxW, maxH, lineH, align) {
+    const words = String(text).split(/\s+/);
+    let line = '';
+    const lines = [];
+    for (const w of words) {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > maxW && line) {
+        lines.push(line);
+        line = w;
+      } else {
+        line = test;
+      }
+    }
+    if (line) lines.push(line);
+    const tx = align === 'center' ? x + maxW/2 : (align === 'right' ? x + maxW : x);
+    lines.forEach((ln, idx) => {
+      const ly = y + idx * lineH;
+      if (ly + lineH * 0.4 <= y + maxH + 2) {
+        ctx.fillText(ln, tx, ly);
+      }
+    });
+  }
+
+  function drawCardToCanvas(canvas, side, rec, dpi = 300, showWatermark = false) {
+    const pxPerMm = dpi / 25.4;
+    canvas.width = Math.round(cardWmm * pxPerMm);
+    canvas.height = Math.round(cardHmm * pxPerMm);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (bgImages[side]) {
+      ctx.drawImage(bgImages[side], 0, 0, canvas.width, canvas.height);
+    }
+
+    const chosenPhotoCol = document.getElementById('photoColSelect').value ||
+      columns.find(c => /id|gr|roll|code/i.test(c)) || columns[0];
+
+    elements[side].forEach(el => {
+      const x = el.x * pxPerMm, y = el.y * pxPerMm;
+      const w = el.w * pxPerMm, h = el.h * pxPerMm;
+
+      if (el.type === 'photo') {
+        const key = rec ? String(rec[chosenPhotoCol] || '').trim().toLowerCase() : '';
+        const img = photos[key];
+        if (img) {
+          drawAdjustedPhoto(ctx, img, x, y, w, h, key);
+        } else {
+          ctx.fillStyle = '#e2e8f0'; ctx.fillRect(x, y, w, h);
+          ctx.fillStyle = '#475569'; ctx.font = `700 ${Math.max(10, Math.round(h * 0.14))}px Inter`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('PHOTO', x + w/2, y + h/2);
+        }
+      } else if (el.type === 'qr') {
+        const val = resolveTemplate(el.text, rec) || 'NEHA-DIGITAL-PRINT';
+        const qr = qrcode(0, 'M'); qr.addData(val); qr.make();
+        const cnt = qr.getModuleCount();
+        const cell = Math.min(w, h) / cnt;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = '#000000';
+        for (let r = 0; r < cnt; r++)
+          for (let c = 0; c < cnt; c++)
+            if (qr.isDark(r, c)) ctx.fillRect(x + c*cell, y + r*cell, cell + 0.3, cell + 0.3);
+      } else {
+        const txt = resolveTemplate(el.text, rec);
+        let fontPx = el.size * (dpi / 72);
+        const effAlign = el.leftLock ? 'left' : el.align;
+        const lhMult = el.lineHeight || 1.15;
+        ctx.fillStyle = el.color;
+        ctx.textBaseline = 'top';
+        ctx.textAlign = effAlign;
+
+        // Clip strictly inside the bounding box so text NEVER bleeds over left labels
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x, y, w, h);
+        ctx.clip();
+
+        if ((el.overflow || 'shrink') === 'wrap') {
+          ctx.font = `${el.weight} ${fontPx}px ${el.font}`;
+          drawWrappedText(ctx, txt, x, y, w, h, fontPx * lhMult, effAlign);
+        } else {
+          const minPx = 3 * (dpi / 72);
+          ctx.font = `${el.weight} ${fontPx}px ${el.font}`;
+          while (ctx.measureText(txt).width > w && fontPx > minPx) {
+            fontPx -= 0.5;
+            ctx.font = `${el.weight} ${fontPx}px ${el.font}`;
+          }
+          const tx = effAlign === 'center' ? x + w/2 : (effAlign === 'right' ? x + w : x);
+          ctx.fillText(txt, tx, y, w);
+        }
+        ctx.restore();
+      }
+    });
+
+    if (showWatermark) {
+      ctx.save();
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(-Math.PI / 5);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+      ctx.font = `800 ${Math.round(canvas.width * 0.085)}px Inter`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('NEHA DIGITAL PRINT', 0, -canvas.height * 0.14);
+      ctx.fillText('NEHA DIGITAL PRINT', 0, 0);
+      ctx.fillText('NEHA DIGITAL PRINT', 0, canvas.height * 0.14);
+      ctx.restore();
+    }
+  }
+
+  function renderPreviews() {
+    const rec = records[currentRecordIdx] || null;
+    document.getElementById('recordCounter').textContent = records.length ? `${currentRecordIdx + 1} / ${records.length}` : 'Sample';
+    drawCardToCanvas(document.getElementById('previewFront'), 'front', rec, 160, !isAdmin);
+    drawCardToCanvas(document.getElementById('previewBack'), 'back', rec, 160, !isAdmin);
+  }
+  function prevRecord() { if (currentRecordIdx > 0) { currentRecordIdx--; renderPreviews(); } }
+  function nextRecord() { if (currentRecordIdx < records.length - 1) { currentRecordIdx++; renderPreviews(); } }
+
+  // ==================== IMPOSITION (10-UP A4, BLEED, OUTSIDE CROP MARKS) ====================
+  function getBleedMm() {
+    const f = document.getElementById('bleedUnit').value === 'in' ? 25.4 : 1;
+    return {
+      t: (parseFloat(document.getElementById('bleedTop').value) || 0) * f,
+      r: (parseFloat(document.getElementById('bleedRight').value) || 0) * f,
+      b: (parseFloat(document.getElementById('bleedBottom').value) || 0) * f,
+      l: (parseFloat(document.getElementById('bleedLeft').value) || 0) * f
+    };
+  }
+
+  function computeImposition() {
+    const [sw, sh] = document.getElementById('sheetPreset').value.split(',').map(Number);
+    const margin = parseFloat(document.getElementById('printerMargin').value) || 0;
+    const gap = parseFloat(document.getElementById('cardGap').value) || 0;
+    const bleed = getBleedMm();
+    const autoOrient = document.getElementById('autoOrient').checked;
+
+    const cellW = cardWmm + bleed.l + bleed.r;
+    const cellH = cardHmm + bleed.t + bleed.b;
+
+    function calc(pw, ph) {
+      const usableW = pw - margin * 2;
+      const usableH = ph - margin * 2;
+      const cols = Math.max(0, Math.floor((usableW + gap) / (cellW + gap)));
+      const rows = Math.max(0, Math.floor((usableH + gap) / (cellH + gap)));
+      return { pw, ph, cols, rows, total: cols * rows };
+    }
+
+    const p = calc(sw, sh);
+    const l = calc(sh, sw);
+    const best = (autoOrient && l.total > p.total) ? l : p;
+
+    const gridW = best.cols * cellW + Math.max(0, best.cols - 1) * gap;
+    const gridH = best.rows * cellH + Math.max(0, best.rows - 1) * gap;
+    const startX = (best.pw - gridW) / 2;
+    const startY = (best.ph - gridH) / 2;
+    return { ...best, cellW, cellH, bleed, gap, margin, startX, startY };
+  }
+
+  function updateImposition() {
+    const imp = computeImposition();
+    const orient = imp.pw > imp.ph ? 'Landscape' : 'Portrait';
+    document.getElementById('impSummary').textContent =
+      `${orient} Sheet (${imp.pw.toFixed(1)}×${imp.ph.toFixed(1)} mm) • ${imp.cols} × ${imp.rows} = ${imp.total} cards / sheet`;
+
+    const c = document.getElementById('sheetCanvas');
+    const scale = 2.0;
+    c.width = Math.round(imp.pw * scale);
+    c.height = Math.round(imp.ph * scale);
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+
+    ctx.strokeStyle = '#94a3b8'; ctx.setLineDash([4, 4]);
+    ctx.strokeRect(imp.margin*scale, imp.margin*scale, (imp.pw - 2*imp.margin)*scale, (imp.ph - 2*imp.margin)*scale);
+    ctx.setLineDash([]);
+
+    const showCrop = document.getElementById('showCropMarks').checked;
+    for (let r = 0; r < imp.rows; r++) {
+      for (let col = 0; col < imp.cols; col++) {
+        const cx = imp.startX + col * (imp.cellW + imp.gap);
+        const cy = imp.startY + r * (imp.cellH + imp.gap);
+        const tx = cx + imp.bleed.l;
+        const ty = cy + imp.bleed.t;
+
+        ctx.fillStyle = '#e0f2fe';
+        ctx.fillRect(cx*scale, cy*scale, imp.cellW*scale, imp.cellH*scale);
+        ctx.fillStyle = '#bae6fd'; ctx.strokeStyle = '#0284c7'; ctx.lineWidth = 1;
+        ctx.fillRect(tx*scale, ty*scale, cardWmm*scale, cardHmm*scale);
+        ctx.strokeRect(tx*scale, ty*scale, cardWmm*scale, cardHmm*scale);
+
+        if (showCrop) {
+          const mLen = 2.4 * scale, off = 0.6 * scale;
+          ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 0.8;
+          const bx = cx*scale, by = cy*scale, br = (cx + imp.cellW)*scale, bb = (cy + imp.cellH)*scale;
+          const txs = tx*scale, tys = ty*scale, trs = (tx + cardWmm)*scale, tbs = (ty + cardHmm)*scale;
+          ctx.beginPath();
+          ctx.moveTo(bx - off - mLen, tys); ctx.lineTo(bx - off, tys);
+          ctx.moveTo(txs, by - off - mLen); ctx.lineTo(txs, by - off);
+          ctx.moveTo(br + off, tys); ctx.lineTo(br + off + mLen, tys);
+          ctx.moveTo(trs, by - off - mLen); ctx.lineTo(trs, by - off);
+          ctx.moveTo(bx - off - mLen, tbs); ctx.lineTo(bx - off, tbs);
+          ctx.moveTo(txs, bb + off); ctx.lineTo(txs, bb + off + mLen);
+          ctx.moveTo(br + off, tbs); ctx.lineTo(br + off + mLen, tbs);
+          ctx.moveTo(trs, bb + off); ctx.lineTo(trs, bb + off + mLen);
+          ctx.stroke();
+        }
+      }
+    }
+  }
+
+  // ==================== 300 DPI PDF EXPORT ====================
+  async function exportPDF(duplex) {
+    const status = document.getElementById('exportStatus');
+    status.textContent = 'Generating 300 DPI HD PDF... please wait.';
+    const imp = computeImposition();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({
+      orientation: imp.pw > imp.ph ? 'l' : 'p',
+      unit: 'mm',
+      format: [imp.pw, imp.ph],
+      compress: true
+    });
+
+    const list = records.length ? records : [null];
+    const perSheet = imp.total;
+    const showCrop = document.getElementById('showCropMarks').checked;
+    const backMode = document.getElementById('backMode').value;
+    const tmpCanvas = document.createElement('canvas');
+
+    function drawMarks(x, y, w, h, bleed) {
+      const off = 0.7, len = 2.8;
+      doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.15);
+      const tx = x + bleed.l, ty = y + bleed.t;
+      const tr = tx + cardWmm, tb = ty + cardHmm;
+      const bx = x, by = y, br = x + w, bb = y + h;
+      doc.line(bx - off - len, ty, bx - off, ty);
+      doc.line(tx, by - off - len, tx, by - off);
+      doc.line(br + off, ty, br + off + len, ty);
+      doc.line(tr, by - off - len, tr, by - off);
+      doc.line(bx - off - len, tb, bx - off, tb);
+      doc.line(tx, bb + off, tx, bb + off + len);
+      doc.line(br + off, tb, br + off + len, tb);
+      doc.line(tr, bb + off, tr, bb + off + len);
+    }
+
+    for (let start = 0; start < list.length; start += perSheet) {
+      if (start > 0) doc.addPage([imp.pw, imp.ph], imp.pw > imp.ph ? 'l' : 'p');
+      const batch = list.slice(start, start + perSheet);
+
+      batch.forEach((rec, i) => {
+        const r = Math.floor(i / imp.cols);
+        const c = i % imp.cols;
+        const cx = imp.startX + c * (imp.cellW + imp.gap);
+        const cy = imp.startY + r * (imp.cellH + imp.gap);
+        drawCardToCanvas(tmpCanvas, 'front', rec, 300, !isAdmin);
+        doc.addImage(tmpCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', cx + imp.bleed.l, cy + imp.bleed.t, cardWmm, cardHmm);
+        if (showCrop) drawMarks(cx, cy, imp.cellW, imp.cellH, imp.bleed);
+      });
+
+      if (duplex) {
+        doc.addPage([imp.pw, imp.ph], imp.pw > imp.ph ? 'l' : 'p');
+        batch.forEach((rec, i) => {
+          const r = Math.floor(i / imp.cols);
+          const c = imp.cols - 1 - (i % imp.cols);
+          const cx = imp.startX + c * (imp.cellW + imp.gap);
+          const cy = imp.startY + r * (imp.cellH + imp.gap);
+          const backRec = backMode === 'same' ? null : rec;
+          drawCardToCanvas(tmpCanvas, 'back', backRec, 300, !isAdmin);
+          doc.addImage(tmpCanvas.toDataURL('image/jpeg', 0.96), 'JPEG', cx + imp.bleed.l, cy + imp.bleed.t, cardWmm, cardHmm);
+          if (showCrop) drawMarks(cx, cy, imp.cellW, imp.cellH, imp.bleed);
+        });
+      }
+    }
+
+    doc.save(`Neha_Digital_ID_Cards_${duplex ? 'Duplex' : 'Front'}_300DPI.pdf`);
+    status.className = 'text-xs font-semibold text-emerald-700';
+    status.textContent = '300 DPI HD PDF downloaded successfully!';
+    showToast('PDF downloaded!');
+  }
+
+  // NEW: 1-Click Proof Sheet PDF (25 cards per A4 page with watermark for WhatsApp approval)
+  async function exportProofSheetPDF() {
+    const status = document.getElementById('exportStatus');
+    status.textContent = 'Generating Proof Sheet PDF...';
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4', compress: true });
+    const list = records.length ? records : [null];
+    const cols = 5, rows = 5, perPage = 25;
+    const margin = 8, gap = 3;
+    const cellW = (210 - margin * 2 - gap * (cols - 1)) / cols;
+    const cellH = (297 - margin * 2 - gap * (rows - 1)) / rows;
+    const tmp = document.createElement('canvas');
+
+    for (let start = 0; start < list.length; start += perPage) {
+      if (start > 0) doc.addPage('a4', 'p');
+      const batch = list.slice(start, start + perPage);
+      batch.forEach((rec, i) => {
+        const r = Math.floor(i / cols), c = i % cols;
+        const x = margin + c * (cellW + gap);
+        const y = margin + r * (cellH + gap);
+        drawCardToCanvas(tmp, 'front', rec, 120, true);
+        const ratio = Math.min(cellW / cardWmm, cellH / cardHmm);
+        const dw = cardWmm * ratio, dh = cardHmm * ratio;
+        doc.addImage(tmp.toDataURL('image/jpeg', 0.85), 'JPEG', x + (cellW - dw)/2, y + (cellH - dh)/2, dw, dh);
+        doc.setFontSize(6);
+        doc.text(`#${start + i + 1}`, x + 1, y + cellH - 1);
+      });
+    }
+    doc.save('Neha_Digital_Proof_Sheet_WhatsApp.pdf');
+    status.className = 'text-xs font-semibold text-emerald-700';
+    status.textContent = 'Proof Sheet PDF downloaded!';
+    showToast('Proof Sheet PDF ready to send on WhatsApp!');
+  }
+
+  // ==================== CLOUD SAVE / SHARE LINK & WHATSAPP ====================
+  async function saveJobAndGenerateLink() {
+    const btn = document.getElementById('saveJobBtn');
+    btn.disabled = true;
+    btn.textContent = 'Saving Job...';
+
+    const jobId = 'NDP-' + Date.now().toString(36).toUpperCase();
+    const payload = {
+      jobId,
+      createdAt: new Date().toISOString(),
+      cardWmm, cardHmm,
+      backMode: document.getElementById('backMode').value,
+      photoCol: document.getElementById('photoColSelect').value,
+      columns,
+      records: records.slice(0, 250),
+      elementsJson: JSON.stringify(elements),
+      bgDataUrls,
+      photoDataUrls,
+      photoTransforms,
+      customGuides,
+      sheetSettings: {
+        sheetPreset: document.getElementById('sheetPreset').value,
+        printerMargin: document.getElementById('printerMargin').value,
+        cardGap: document.getElementById('cardGap').value,
+        bleedUnit: document.getElementById('bleedUnit').value,
+        bleedTop: document.getElementById('bleedTop').value,
+        bleedRight: document.getElementById('bleedRight').value,
+        bleedBottom: document.getElementById('bleedBottom').value,
+        bleedLeft: document.getElementById('bleedLeft').value,
+        autoOrient: document.getElementById('autoOrient').checked,
+        showCropMarks: document.getElementById('showCropMarks').checked
+      }
+    };
+
+    const ok = window._cloudSaveJob ? await window._cloudSaveJob(jobId, payload) : false;
+    btn.disabled = false;
+    btn.textContent = 'Generate Link & Save Job';
+
+    const baseUrl = window.location.href.split('?')[0];
+    const link = `${baseUrl}?job=${jobId}`;
+    lastGeneratedLink = link;
+    lastGeneratedJobId = jobId;
+
+    document.getElementById('shareLinkInput').value = link;
+    document.getElementById('shareResultBox').classList.remove('hidden');
+
+    showToast(ok ? `Job ${jobId} saved to cloud!` : `Link created (${jobId}).`);
+  }
+
+  function copyShareLink() {
+    const inp = document.getElementById('shareLinkInput');
+    inp.select();
+    document.execCommand('copy');
+    showToast('Shareable link copied!');
+  }
+
+  function sendWhatsApp() {
+    const msg = encodeURIComponent(
+      `Hello Neha Digital Print,\nI have finalized my ID card layout.\nJob ID: ${lastGeneratedJobId}\nOpen Link: ${lastGeneratedLink}\nPlease print this batch.`
+    );
+    window.open(`https://wa.me/?text=${msg}`, '_blank');
+  }
+
+  async function loadJobById(rawInput) {
+    if (!rawInput) return;
+    let jobId = rawInput.trim();
+    const match = jobId.match(/[?&]job=([^&#]+)/);
+    if (match) jobId = decodeURIComponent(match[1]);
+
+    showToast(`Loading job ${jobId}...`);
+    const data = window._cloudLoadJob ? await window._cloudLoadJob(jobId) : null;
+    if (!data) {
+      showToast(`Could not find cloud job: ${jobId}`);
+      return;
+    }
+
+    cardWmm = data.cardWmm || 54;
+    cardHmm = data.cardHmm || 86;
+    document.getElementById('cardW').value = cardWmm;
+    document.getElementById('cardH').value = cardHmm;
+    document.getElementById('cardUnit').value = 'mm';
+    if (data.backMode) document.getElementById('backMode').value = data.backMode;
+    columns = data.columns || columns;
+    records = data.records || [];
+    if (data.elementsJson) elements = JSON.parse(data.elementsJson);
+    if (data.photoTransforms) photoTransforms = data.photoTransforms;
+    if (data.customGuides) customGuides = data.customGuides;
+
+    for (const side of ['front', 'back']) {
+      if (data.bgDataUrls && data.bgDataUrls[side]) {
+        const img = new Image();
+        img.src = data.bgDataUrls[side];
+        await new Promise(res => { img.onload = res; img.onerror = res; });
+        bgImages[side] = img;
+        bgDataUrls[side] = data.bgDataUrls[side];
+      }
+    }
+    if (data.photoDataUrls) {
+      for (const [k, url] of Object.entries(data.photoDataUrls)) {
+        const img = new Image();
+        img.src = url;
+        await new Promise(res => { img.onload = res; img.onerror = res; });
+        photos[k] = img;
+        photoDataUrls[k] = url;
+      }
+    }
+    if (data.sheetSettings) {
+      const s = data.sheetSettings;
+      document.getElementById('sheetPreset').value = s.sheetPreset || '210,297';
+      document.getElementById('printerMargin').value = s.printerMargin ?? 2;
+      document.getElementById('cardGap').value = s.cardGap ?? 0;
+      document.getElementById('bleedUnit').value = s.bleedUnit || 'mm';
+      document.getElementById('bleedTop').value = s.bleedTop ?? 0;
+      document.getElementById('bleedRight').value = s.bleedRight ?? 0;
+      document.getElementById('bleedBottom').value = s.bleedBottom ?? 0;
+      document.getElementById('bleedLeft').value = s.bleedLeft ?? 0;
+      document.getElementById('autoOrient').checked = !!s.autoOrient;
+      document.getElementById('showCropMarks').checked = !!s.showCropMarks;
+    }
+
+    populatePhotoColSelect();
+    if (data.photoCol) document.getElementById('photoColSelect').value = data.photoCol;
+    renderColumnChips();
+    renderExcelPreviewTable();
+    renderStage();
+    renderPreviews();
+    updateImposition();
+    showToast(`Job ${jobId} loaded (${records.length} cards)!`);
+  }
+
+  function loadJobFromAdminInput() {
+    loadJobById(document.getElementById('adminJobInput').value);
+  }
+
+  // Expose functions for inline HTML handlers
+  Object.assign(window, {
+    openAdminModal, closeAdminModal, verifyAdminPin, lockAdmin,
+    applyCardPreset, updateCardSize, switchEditorSide, addElement,
+    updateSelected, centerSelectedX, deleteSelected,
+    prevRecord, nextRecord, updateImposition, exportPDF, exportProofSheetPDF,
+    saveJobAndGenerateLink, copyShareLink, sendWhatsApp, loadJobFromAdminInput,
+    cleanExcelData, runErrorScanner, openPhotoAdjustModal, closePhotoAdjustModal,
+    rotatePhoto90, updatePhotoAdjPreview, saveCurrentPhotoAdj, resetCurrentPhotoAdj,
+    addCustomGuide, clearCustomGuides, nudgeSelected, matchSelectedToRowBaseline
+  });
+
+  renderStage();
+  updateImposition();
+  const params = new URLSearchParams(window.location.search);
+  const urlJob = params.get('job');
+  if (urlJob) {
+    setTimeout(() => loadJobById(urlJob), 1200);
+  }
+</script>
+</body>
+</html>
